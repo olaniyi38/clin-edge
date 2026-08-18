@@ -1,0 +1,196 @@
+.HeroSection {
+  position: relative;
+  min-height: 100svh;
+  overflow: hidden;
+  padding: 1.45rem 4.5rem 3.5rem;
+  background:
+    radial-gradient(circle at 0 2%, rgb(14 89 79 / 0.42), transparent 16rem),
+    radial-gradient(circle at 98% 8%, rgb(207 255 117 / 0.12), transparent 14rem),
+    linear-gradient(135deg, var(--brand-main-elevated) 0%, var(--brand-main) 52%, #063932 100%);
+  color: var(--brand-text-on-dark);
+}
+
+.HeroSection::before,
+.HeroSection::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  border: 4.5rem solid rgb(255 255 255 / 0.035);
+  pointer-events: none;
+}
+
+.HeroSection::before {
+  width: 20rem;
+  height: 20rem;
+  top: -11rem;
+  left: -9rem;
+}
+
+.HeroSection::after {
+  width: 17rem;
+  height: 17rem;
+  bottom: -9rem;
+  left: -7rem;
+}
+
+.HeroContent {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 88rem);
+  margin: 0 auto;
+  padding-top: 7rem;
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(24rem, 1fr);
+  align-items: center;
+  gap: 5.5rem;
+}
+
+.CopyColumn {
+  max-width: 48rem;
+}
+
+.Eyebrow {
+  margin: 0 0 1.35rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  color: var(--brand-text-on-dark);
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+
+.Eyebrow::before {
+  content: '';
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 0.15rem solid currentColor;
+  border-radius: 50%;
+  box-shadow: inset 0.28rem 0 0 var(--brand-highlight);
+}
+
+.Title {
+  max-width: 48rem;
+  margin: 0;
+  color: var(--brand-text-on-dark);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 5.35rem;
+  font-weight: 500;
+  line-height: 0.96;
+  letter-spacing: 0;
+}
+
+.Title span {
+  color: var(--brand-highlight);
+}
+
+.Subtitle {
+  max-width: 42rem;
+  margin: 1.55rem 0 0;
+  color: var(--brand-muted-on-dark);
+  font-size: 1.08rem;
+  line-height: 1.75;
+}
+
+.Actions {
+  margin-top: 2.55rem;
+}
+
+.VisualColumn {
+  min-width: 0;
+}
+
+.MasonryGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.1rem;
+  align-items: start;
+}
+
+.GridColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.ImageCard {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  box-shadow: 0 1.2rem 3.2rem rgb(0 0 0 / 0.28);
+  background: rgb(6 61 54 / 0.5);
+  transition: transform 300ms ease, box-shadow 300ms ease;
+}
+
+.ImageCard:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 1.6rem 3.8rem rgb(0 0 0 / 0.36);
+}
+
+.ImageCard img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.CardTopLeft {
+  height: 12.5rem;
+}
+
+.CardMidLeft {
+  height: 22.5rem;
+}
+
+.CardRight {
+  height: 36.1rem;
+}
+
+@media (max-width: 64rem) {
+  .HeroSection {
+    padding: 1.2rem 2rem 3rem;
+    min-height: auto;
+  }
+
+  .HeroContent {
+    grid-template-columns: 1fr;
+    gap: 3.5rem;
+    padding-top: 3rem;
+  }
+
+  .Title {
+    font-size: 3.4rem;
+  }
+
+  .Subtitle {
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .HeroSection {
+    padding: 1rem 1.25rem 2.5rem;
+  }
+
+  .HeroContent {
+    padding-top: 2rem;
+    gap: 2.5rem;
+  }
+
+  .Title {
+    font-size: 2.35rem;
+    line-height: 1.05;
+  }
+
+  .CardTopLeft {
+    height: 9rem;
+  }
+
+  .CardMidLeft {
+    height: 15rem;
+  }
+
+  .CardRight {
+    height: 24.9rem;
+  }
+}

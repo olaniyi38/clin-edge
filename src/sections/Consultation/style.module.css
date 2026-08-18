@@ -1,0 +1,174 @@
+.ConsultationSection {
+  padding: 7.2rem 4.5rem 8rem;
+  background:
+    radial-gradient(circle at 50% 8%, rgb(6 95 87 / 0.08), transparent 18rem),
+    var(--brand-page-surface);
+  color: #171a22;
+}
+
+.Inner {
+  width: min(100%, 76rem);
+  margin: 0 auto;
+}
+
+.Header {
+  text-align: center;
+}
+
+.Eyebrow {
+  margin: 0 0 1.15rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--brand-main);
+  font-size: 1.02rem;
+  font-weight: 800;
+}
+
+.Eyebrow span {
+  width: 1.35rem;
+  height: 1.35rem;
+  display: inline-grid;
+  place-items: center;
+  border: 0.12rem solid currentColor;
+  border-radius: 50%;
+  font-size: 0.82rem;
+  line-height: 1;
+}
+
+.Header h2 {
+  max-width: 52rem;
+  margin: 0 auto;
+  color: #171a22;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 3.65rem;
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: 0;
+}
+
+.Header p:last-child {
+  max-width: 52rem;
+  margin: 1.35rem auto 0;
+  color: #555a62;
+  font-size: 1.03rem;
+  line-height: 1.68;
+}
+
+.Form {
+  margin-top: 3.2rem;
+  padding: 2rem;
+  border-radius: 0.7rem;
+  background: #ffffff;
+  box-shadow: 0 1.35rem 4rem rgb(6 31 28 / 0.08);
+}
+
+.FieldGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.Field,
+.MessageField {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.Field span,
+.MessageField span {
+  color: #303640;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.Control,
+.MessageControl {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  background: #eeeeed;
+  color: #171a22;
+  font: inherit;
+  font-size: 0.98rem;
+  outline: none;
+  transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+}
+
+.Control {
+  height: 3.35rem;
+  padding: 0 1rem;
+}
+
+.Field select.Control {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, #4b5159 50%), linear-gradient(135deg, #4b5159 50%, transparent 50%);
+  background-position: calc(100% - 1.1rem) 1.42rem, calc(100% - 0.8rem) 1.42rem;
+  background-size: 0.35rem 0.35rem, 0.35rem 0.35rem;
+  background-repeat: no-repeat;
+}
+
+.MessageField {
+  margin-top: 1rem;
+}
+
+.MessageControl {
+  min-height: 9.5rem;
+  resize: vertical;
+  padding: 1rem;
+}
+
+.Control:focus,
+.MessageControl:focus {
+  border-color: var(--brand-main);
+  background: #ffffff;
+  box-shadow: 0 0 0 0.2rem rgb(6 95 87 / 0.12);
+}
+
+.FormFooter {
+  margin-top: 1.4rem;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.FormFooter p {
+  margin: 0;
+  color: #686e76;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 64rem) {
+  .ConsultationSection {
+    padding: 4.5rem 2rem 5rem;
+  }
+
+  .Header h2 {
+    font-size: 2.8rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .ConsultationSection {
+    padding: 3.5rem 1.25rem 4rem;
+  }
+
+  .Header h2 {
+    font-size: 2.1rem;
+  }
+
+  .Form {
+    padding: 1.25rem;
+  }
+
+  .FieldGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .FormFooter {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+}

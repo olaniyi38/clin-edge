@@ -1,0 +1,173 @@
+.ServicesSection {
+  position: relative;
+  overflow: hidden;
+  padding: 7.2rem 4.5rem 7.8rem;
+  background:
+    radial-gradient(circle at 0 2%, rgb(14 89 79 / 0.42), transparent 16rem),
+    radial-gradient(circle at 98% 8%, rgb(207 255 117 / 0.12), transparent 14rem),
+    linear-gradient(135deg, var(--brand-main-elevated) 0%, var(--brand-main) 52%, #063932 100%);
+  color: var(--brand-text-on-dark);
+}
+
+.ServicesSection::before,
+.ServicesSection::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  border: 4.5rem solid rgb(255 255 255 / 0.035);
+  pointer-events: none;
+}
+
+.ServicesSection::before {
+  width: 20rem;
+  height: 20rem;
+  top: -11rem;
+  left: -9rem;
+}
+
+.ServicesSection::after {
+  width: 17rem;
+  height: 17rem;
+  bottom: -9rem;
+  right: -7rem;
+}
+
+.Inner {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 88rem);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40rem;
+  gap: 3.5rem;
+  align-items: start;
+}
+
+.ContentColumn {
+  min-width: 0;
+}
+
+.SectionHeading {
+  margin-bottom: 2.2rem;
+}
+
+.SectionHeading p {
+  margin: 0 0 0.5rem;
+  color: var(--brand-highlight);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.SectionHeading h2 {
+  margin: 0;
+  color: var(--brand-text-on-dark);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 3.4rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.ServiceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 2rem 2.2rem;
+}
+
+.ServiceCard {
+  min-height: auto;
+}
+
+.ServiceIcon {
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-bottom: 0.7rem;
+  color: var(--brand-highlight);
+}
+
+.ServiceCard h3 {
+  max-width: 17rem;
+  margin: 0;
+  color: var(--brand-text-on-dark);
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.15;
+  text-transform: uppercase;
+  min-height: auto;
+}
+
+.ServiceCard p {
+  max-width: 19.5rem;
+  margin: 0.45rem 0 0;
+  color: var(--brand-muted-on-dark);
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
+
+.VisualColumn {
+  position: sticky;
+  top: 6rem;
+  display: flex;
+  height: 100%;
+}
+
+.ImageCard {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 36rem;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.32);
+  background: rgb(6 61 54 / 0.5);
+}
+
+.ImageCard img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+@media (max-width: 68rem) {
+  .ServicesSection {
+    padding: 4.5rem 2rem 5rem;
+  }
+
+  .Inner {
+    grid-template-columns: 1fr;
+    gap: 3rem;
+  }
+
+  .VisualColumn {
+    position: static;
+  }
+
+  .ImageCard {
+    min-height: 24rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .ServicesSection {
+    padding: 3.5rem 1.25rem 4rem;
+  }
+
+  .SectionHeading h2 {
+    font-size: 2.2rem;
+  }
+
+  .ServiceGrid {
+    grid-template-columns: 1fr;
+    gap: 1.8rem;
+  }
+
+  .ImageCard {
+    min-height: 18rem;
+  }
+}

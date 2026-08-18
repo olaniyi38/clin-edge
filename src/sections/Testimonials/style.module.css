@@ -1,0 +1,218 @@
+.TestimonialsSection {
+  overflow: hidden;
+  padding: 7.2rem 0 7.8rem;
+  background: #eeeeed;
+  color: #171a22;
+}
+
+.Header {
+  width: min(100% - 9rem, 88rem);
+  margin: 0 auto 3.6rem;
+  display: grid;
+  grid-template-columns: 1fr 26rem;
+  align-items: start;
+  gap: 6rem;
+}
+
+.Eyebrow {
+  margin: 0 0 1.15rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--brand-main);
+  font-size: 1.02rem;
+  font-weight: 800;
+}
+
+.Eyebrow span {
+  width: 1.35rem;
+  height: 1.35rem;
+  display: inline-grid;
+  place-items: center;
+  border: 0.12rem solid currentColor;
+  border-radius: 50%;
+  font-size: 0.82rem;
+  line-height: 1;
+}
+
+.Header h2 {
+  max-width: 32rem;
+  margin: 0;
+  color: #171a22;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 3.8rem;
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: 0;
+}
+
+.Intro {
+  margin: 3.6rem 0 0;
+  color: #51555d;
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+.Slider {
+  width: 100%;
+  padding-left: max(4.5rem, calc((100% - 88rem) / 2));
+  padding-right: 4.5rem;
+}
+
+.Slide {
+  width: 23.2rem;
+  height: auto;
+  flex-shrink: 0;
+}
+
+.Card {
+  min-height: 25.25rem;
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0.55rem;
+  background: #ffffff;
+  box-shadow: 0 1.2rem 3.5rem rgb(8 31 29 / 0.07);
+}
+
+.FeaturedCard {
+  background: var(--brand-main-elevated);
+  color: var(--brand-text-on-dark);
+}
+
+.Stars {
+  display: flex;
+  gap: 0.38rem;
+  color: var(--brand-main);
+  font-size: 1.05rem;
+}
+
+.FeaturedCard .Stars {
+  color: var(--brand-highlight);
+}
+
+.Quote {
+  margin: 1.35rem 0 1.7rem;
+  color: #50545d;
+  font-size: 1.04rem;
+  line-height: 1.52;
+}
+
+.FeaturedCard .Quote {
+  color: rgb(255 255 255 / 0.82);
+}
+
+.Footer {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.Avatar {
+  width: 3rem;
+  height: 3rem;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 30%, rgb(255 255 255 / 0.95), transparent 0.82rem),
+    linear-gradient(145deg, #9fc2bb, var(--brand-main));
+}
+
+.Avatar span {
+  width: 1.9rem;
+  height: 1.9rem;
+  margin-top: 1rem;
+  display: block;
+  border-radius: 999px 999px 0 0;
+  background: #0f2b2a;
+}
+
+.Author {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.Author strong {
+  color: #171a22;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.22rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.Author span {
+  color: #666b73;
+  font-size: 0.92rem;
+  line-height: 1.25;
+}
+
+.FeaturedCard .Author strong {
+  color: var(--brand-text-on-dark);
+}
+
+.FeaturedCard .Author span {
+  color: rgb(255 255 255 / 0.7);
+}
+
+.QuoteIcon {
+  align-self: end;
+  color: rgb(6 95 87 / 0.12);
+  font-size: 2.2rem;
+}
+
+.FeaturedCard .QuoteIcon {
+  color: rgb(255 255 255 / 0.32);
+}
+
+@media (max-width: 64rem) {
+  .TestimonialsSection {
+    padding: 4.5rem 0 5rem;
+  }
+
+  .Header {
+    width: min(100% - 4rem, 88rem);
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    margin-bottom: 2.5rem;
+  }
+
+  .Header h2 {
+    font-size: 2.8rem;
+  }
+
+  .Intro {
+    margin: 0;
+  }
+
+  .Slider {
+    padding-left: max(2rem, calc((100% - 88rem) / 2));
+    padding-right: 2rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .TestimonialsSection {
+    padding: 3.5rem 0 4rem;
+  }
+
+  .Header {
+    width: min(100% - 2.5rem, 88rem);
+  }
+
+  .Header h2 {
+    font-size: 2.2rem;
+  }
+
+  .Slider {
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+
+  .Slide {
+    width: min(23.2rem, calc(100vw - 3rem));
+  }
+}

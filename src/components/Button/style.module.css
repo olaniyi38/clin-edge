@@ -1,0 +1,20 @@
+.Button {
+  min-height: 3.25rem;
+  border-radius: 0.5rem;
+  padding: 0 1.65rem;
+  background: linear-gradient(180deg, var(--brand-main-soft), var(--brand-main));
+  color: var(--brand-text-on-dark);
+  box-shadow: 0 0.35rem 0 var(--brand-highlight), 0 1.25rem 2.5rem rgb(0 0 0 / 0.16);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.Button:hover {
+  background: linear-gradient(180deg, var(--brand-main), var(--brand-main-elevated));
+}
+
+.Button:focus-visible {
+  border-color: var(--brand-highlight);
+  box-shadow: 0 0 0 0.2rem rgb(207 255 117 / 0.35), 0 0.35rem 0 var(--brand-highlight);
+}
