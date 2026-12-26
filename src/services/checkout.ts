@@ -5,15 +5,18 @@ export type CheckoutOrder = {
   currency: 'NGN'
   mode: 'test'
   accessStatus: 'NOT_CONFIGURED'
+  testFulfilmentStatus?: 'NONE' | 'TEST_DELIVERY_READY'
 }
 export type CheckoutSession = { token: string; attempt: string; reference?: string }
 export type CheckoutConfig = {
   enabled: boolean
+  acceptingOrders: boolean
   mode: 'test'
   product: { code: string; amount: number; currency: string }
 }
 
 const SESSION_KEY = 'edge-acc-test-checkout'
+const checkoutReference = /^(?:ACC-TEST-|ACC_TEST_)[A-Za-z0-9-]+$/
 
 async function request(path: string, session?: CheckoutSession, method = 'GET', body?: object) {
   const response = await fetch('/api/checkout' + path, {
@@ -46,28 +49,34 @@ function orderOf(value: unknown): CheckoutOrder {
   const order = value as CheckoutOrder
   if (
     !order ||
-    !/^ACC-TEST-[A-Za-z0-9-]+$/.test(order.reference) ||
+    !checkoutReference.test(order.reference) ||
     !['PENDING', 'CHECKOUT_READY', 'VERIFIED', 'FAILED', 'REJECTED'].includes(order.status) ||
     order.mode !== 'test' ||
     order.amount !== 750000 ||
     order.currency !== 'NGN' ||
-    order.accessStatus !== 'NOT_CONFIGURED'
+    order.accessStatus !== 'NOT_CONFIGURED' ||
+    (order.testFulfilmentStatus !== undefined &&
+      order.testFulfilmentStatus !== 'NONE' &&
+      (order.testFulfilmentStatus !== 'TEST_DELIVERY_READY' || order.status !== 'VERIFIED'))
   )
     throw new Error('Unexpected checkout status. Contact purchase support.')
   return order
 }
 
 export async function checkoutConfig(): Promise<CheckoutConfig> {
-  const config = (await request('/config')) as CheckoutConfig
+  const config = (await request('/config')) as Omit<CheckoutConfig, 'acceptingOrders'> & {
+    acceptingOrders?: boolean
+  }
   if (
     config.mode !== 'test' ||
     typeof config.enabled !== 'boolean' ||
+    (config.acceptingOrders !== undefined && typeof config.acceptingOrders !== 'boolean') ||
     config.product?.code !== 'ACC-E1' ||
     config.product.amount !== 750000 ||
     config.product.currency !== 'NGN'
   )
     throw new Error('Checkout configuration is unavailable')
-  return config
+  return { ...config, acceptingOrders: config.enabled && (config.acceptingOrders ?? true) }
 }
 
 export function readCheckoutSession(): CheckoutSession | null {
@@ -77,7 +86,7 @@ export function readCheckoutSession(): CheckoutSession | null {
   if (
     !/^[A-Za-z0-9_-]{43}$/.test(session.token) ||
     !/^[A-Za-z0-9_-]{8,128}$/.test(session.attempt) ||
-    (session.reference && !/^ACC-TEST-[A-Za-z0-9-]+$/.test(session.reference))
+    (session.reference && !checkoutReference.test(session.reference))
   )
     throw new Error('Invalid local checkout session')
   return session

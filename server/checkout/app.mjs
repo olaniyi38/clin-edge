@@ -20,6 +20,7 @@ const publicOrder = (order) => ({
   currency: order.currency,
   mode: 'test',
   accessStatus: 'NOT_CONFIGURED',
+  testFulfilmentStatus: order.test_fulfilment_ready ? 'TEST_DELIVERY_READY' : 'NONE',
   verifiedAt: order.verified_at,
 })
 const fail = (status, message) => Object.assign(new Error(message), { status })
@@ -61,6 +62,7 @@ export function createCheckoutServer({
   gateway,
   appUrl,
   enabled = false,
+  intakePaused = false,
   secretKey,
   signingSecret,
   staticDirectory,
@@ -68,6 +70,7 @@ export function createCheckoutServer({
   workerInterval = 1000,
 }) {
   const appOrigin = new URL(appUrl).origin
+  const acceptingOrders = enabled && !intakePaused
   const stagingSession = stagingPassword && hash('checkout-staging-session:' + stagingPassword)
   const stagingAuthorization =
     stagingPassword && hash('Basic ' + Buffer.from('checkout:' + stagingPassword).toString('base64'))
@@ -106,7 +109,7 @@ export function createCheckoutServer({
         } catch {
           /* Persist retry without raw provider data. */
         }
-        await store.finishJob(job.reference, retry)
+        await store.finishJob(job, retry)
       }
     } catch {
       /* Durable leased jobs are retried after recovery. */
@@ -144,6 +147,7 @@ export function createCheckoutServer({
       if (request.method === 'GET' && url.pathname === '/api/checkout/config')
         return send(response, 200, {
           enabled,
+          acceptingOrders,
           mode: 'test',
           product: PRODUCT,
           deliveryReady: false,
@@ -154,6 +158,7 @@ export function createCheckoutServer({
           ok: true,
           mode: 'paystack-test-checkout',
           enabled,
+          acceptingOrders,
           deliveryReady: false,
         })
       }
@@ -171,6 +176,7 @@ export function createCheckoutServer({
           rateWindows.set(ip, window)
         }
         if (request.method === 'POST' && url.pathname === '/api/checkout/orders') {
+          if (!acceptingOrders) throw fail(503, 'New TEST checkout attempts are paused')
           const token = bearer(request)
           let body
           try {
@@ -235,7 +241,7 @@ export function createCheckoutServer({
           return send(response, 200, publicOrder(order))
         }
         const match = url.pathname.match(
-          /^\/api\/checkout\/orders\/(ACC-TEST-[A-Za-z0-9-]+)(?:\/(initialize|verify))?$/,
+          /^\/api\/checkout\/orders\/((?:ACC-TEST-|ACC_TEST_)[A-Za-z0-9-]+)(?:\/(initialize|verify))?$/,
         )
         if (match) {
           const token = bearer(request)
@@ -255,6 +261,7 @@ export function createCheckoutServer({
             }
           }
           if (request.method === 'POST' && match[2] === 'initialize') {
+            if (!acceptingOrders) throw fail(503, 'Opening TEST payment is paused')
             if (terminal(order)) throw fail(409, 'This order cannot start another payment')
             if (order.authorization_url)
               return send(response, 200, {

@@ -1,3 +1,4 @@
+import { accProduct } from '../../content/accProduct'
 import styles from './style.module.css'
 
 export function AccClosingAction() {
@@ -11,15 +12,16 @@ export function AccClosingAction() {
             <br />
             into professional exchanges.
           </h2>
-          <p>Review the digital edition offer or ask a purchase question.</p>
+          <p>Review the digital edition offer or explore what’s inside the guide.</p>
+          <a className="text-link light-link" href={accProduct.supportHref}>
+            Get Purchase Support <span aria-hidden="true">↗</span>
+          </a>
         </div>
         <div className="hero-actions">
           <a className="button button-light" href="#offer">
-            Get ACC for ₦7,500
+            Get ACC for {accProduct.price}
           </a>
-          <a className="text-link light-link" href="/contact?interest=acc-support">
-            Get Purchase Support <span aria-hidden="true">↗</span>
-          </a>
+          <a className="text-link light-link" href="#inside">Preview ACC</a>
         </div>
       </div>
     </section>

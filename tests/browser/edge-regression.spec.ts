@@ -13,6 +13,7 @@ async function captureEmailDrafts(page: Page) {
 }
 
 const accPath = '/intellectual-assets/art-of-clinical-conversations'
+const accPurchaseLabel = 'Get ACC for ₦7,500'
 const mobileWidths = [360, 390, 430]
 const checkedWidths = [360, 390, 430, 768, 1024, 1440]
 
@@ -90,7 +91,13 @@ test('ACC marketing map preserves numbered sections and routes to checkout prepa
   expect(numbered).toEqual(Array.from({ length: 14 }, (_, index) => String(index + 1).padStart(2, '0')))
   await expect(page.getByText('T.R.A.C.™', { exact: true })).toBeVisible()
   await expect(page.getByRole('list', { name: 'ACC learning pathway' }).locator('li')).toHaveText(['Physician', 'Discovery', 'Need', 'Evidence', 'Value', 'Next Step'])
-  await expect(page.locator('#offer').getByRole('link', { name: 'Review checkout', exact: true })).toHaveAttribute('href', '/checkout')
+  await expect(page.getByText('When information is everywhere, your professional value must go deeper.', { exact: true })).toBeVisible()
+  await expect(page.locator('#inside').getByRole('link', { name: accPurchaseLabel, exact: true })).toHaveAttribute('href', '#offer')
+  const closingAction = page.locator('.acc-final')
+  await expect(closingAction.getByRole('link', { name: accPurchaseLabel, exact: true })).toHaveAttribute('href', '#offer')
+  await expect(closingAction.getByRole('link', { name: 'Preview ACC', exact: true })).toHaveAttribute('href', '#inside')
+  await expect(closingAction.getByRole('link', { name: 'Get Purchase Support', exact: true })).toHaveAttribute('href', '/contact?interest=acc-support')
+  await expect(page.locator('#offer').getByRole('link', { name: accPurchaseLabel, exact: true })).toHaveAttribute('href', '/checkout')
   await expect(page.locator('#offer').getByText(/Purchases are not open yet/)).toBeVisible()
 })
 
@@ -246,7 +253,7 @@ test('product funnel reaches a local checkout review without creating a payment 
   await page.goto('/')
   await page.locator('.hero').getByRole('link', { name: 'Explore the ACC digital edition', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(accPath + '$'))
-  await page.locator('#offer').getByRole('link', { name: 'Review checkout', exact: true }).click()
+  await page.locator('#offer').getByRole('link', { name: accPurchaseLabel, exact: true }).click()
   await expect(page).toHaveURL(/\/checkout$/)
   await expect(page.getByRole('heading', { name: 'Review your ACC digital edition.' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Checkout unavailable' })).toBeDisabled()

@@ -1,5 +1,13 @@
 import pg from 'pg'
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+
+const migrations = ['schema.sql', '002-test-fulfilment.sql']
+const selectOrder = `SELECT orders.*, EXISTS (
+  SELECT 1 FROM acc_checkout_test_entitlements entitlement
+  JOIN acc_checkout_test_copies copy ON copy.entitlement_id=entitlement.id
+  WHERE entitlement.reference=orders.reference AND copy.fulfilment_status='GENERATED'
+) AS test_fulfilment_ready FROM acc_checkout_orders orders`
 
 export class CheckoutStore {
   constructor(pool) {
@@ -26,12 +34,13 @@ export class CheckoutStore {
       await client.query(
         'CREATE TABLE IF NOT EXISTS acc_checkout_migrations (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())',
       )
-      const { rowCount } = await client.query(
-        'SELECT version FROM acc_checkout_migrations WHERE version=1',
-      )
-      if (!rowCount) {
-        await client.query(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'))
-        await client.query('INSERT INTO acc_checkout_migrations(version) VALUES(1)')
+      const { rows } = await client.query('SELECT version FROM acc_checkout_migrations')
+      const applied = new Set(rows.map(({ version }) => version))
+      for (const [index, migration] of migrations.entries()) {
+        const version = index + 1
+        if (applied.has(version)) continue
+        await client.query(readFileSync(new URL(migration, import.meta.url), 'utf8'))
+        await client.query('INSERT INTO acc_checkout_migrations(version) VALUES($1)', [version])
       }
       await client.query('COMMIT')
     } catch (error) {
@@ -62,22 +71,18 @@ export class CheckoutStore {
     if (rows[0]) {
       return { order: rows[0], created: true }
     }
-    const existing = await this.pool.query(
-      'SELECT * FROM acc_checkout_orders WHERE idempotency_key=$1',
-      [order.idempotencyKey],
-    )
-    return { order: existing.rows[0], created: false }
+    return { order: await this.getAttempt(order.idempotencyKey), created: false }
   }
 
   async get(reference) {
     return (
-      await this.pool.query('SELECT * FROM acc_checkout_orders WHERE reference=$1', [reference])
+      await this.pool.query(selectOrder + ' WHERE orders.reference=$1', [reference])
     ).rows[0]
   }
 
   async getAttempt(key) {
     return (
-      await this.pool.query('SELECT * FROM acc_checkout_orders WHERE idempotency_key=$1', [key])
+      await this.pool.query(selectOrder + ' WHERE orders.idempotency_key=$1', [key])
     ).rows[0]
   }
 
@@ -116,28 +121,32 @@ export class CheckoutStore {
   async enqueue(reference) {
     await this.pool.query(
       `INSERT INTO acc_checkout_jobs(reference) VALUES($1)
-      ON CONFLICT(reference) DO UPDATE SET state='QUEUED',due_at=now(),locked_until=NULL
-      WHERE acc_checkout_jobs.state IN ('COMPLETE','FAILED')`,
+      ON CONFLICT(reference) DO UPDATE SET state='QUEUED',due_at=now(),locked_until=NULL,
+        lease_id=NULL,attempts=0,reason=NULL
+      WHERE acc_checkout_jobs.state='FAILED'`,
       [reference],
     )
   }
 
   async takeJob() {
-    const { rows } = await this.pool
-      .query(`UPDATE acc_checkout_jobs SET state='PROCESSING',locked_until=now()+interval '30 seconds'
+    const { rows } = await this.pool.query(
+      `UPDATE acc_checkout_jobs SET state='PROCESSING',locked_until=now()+interval '30 seconds',lease_id=$1
       WHERE reference=(SELECT reference FROM acc_checkout_jobs WHERE
         (state='QUEUED' AND due_at<=now()) OR (state='PROCESSING' AND locked_until<now())
-        ORDER BY due_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`)
+        ORDER BY due_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`,
+      [randomUUID()],
+    )
     return rows[0]
   }
 
-  async finishJob(reference, retry) {
+  async finishJob(job, retry) {
     await this.pool.query(
       `UPDATE acc_checkout_jobs SET attempts=attempts+1,
       state=CASE WHEN NOT $2 THEN 'COMPLETE' WHEN attempts>=7 THEN 'FAILED' ELSE 'QUEUED' END,
-      due_at=now()+ make_interval(secs=>LEAST(300, power(2,LEAST(attempts+1,8))::int)),locked_until=NULL,
-      reason=CASE WHEN $2 THEN 'verification_pending_or_unavailable' ELSE NULL END WHERE reference=$1`,
-      [reference, retry],
+      due_at=now()+ make_interval(secs=>LEAST(300, power(2,LEAST(attempts+1,8))::int)),locked_until=NULL,lease_id=NULL,
+      reason=CASE WHEN $2 THEN 'verification_pending_or_unavailable' ELSE NULL END
+      WHERE reference=$1 AND state='PROCESSING' AND lease_id=$3`,
+      [job.reference, retry, job.lease_id],
     )
   }
 
@@ -151,8 +160,11 @@ export class CheckoutStore {
         ])
       ).rows[0]
       if (!order || ['VERIFIED', 'FAILED', 'REJECTED'].includes(order.status)) {
+        const existing = order && (
+          await client.query(selectOrder + ' WHERE orders.reference=$1', [reference])
+        ).rows[0]
         await client.query('COMMIT')
-        return order
+        return existing
       }
       const matches =
         transaction.reference === reference &&
@@ -199,8 +211,24 @@ export class CheckoutStore {
           actor,
         ],
       )
+      if (status === 'VERIFIED') {
+        const entitlementId = randomUUID()
+        await client.query(
+          'INSERT INTO acc_checkout_test_entitlements(id,reference) VALUES($1,$2)',
+          [entitlementId, reference],
+        )
+        await client.query(
+          'INSERT INTO acc_checkout_test_copies(copy_id,entitlement_id) VALUES($1,$2)',
+          ['TEST-ACC-C-' + randomUUID(), entitlementId],
+        )
+        await client.query(
+          `INSERT INTO acc_checkout_audit(reference,action,actor)
+          VALUES($1,'test_entitlement.created',$2),($1,'test_copy.mapped',$2)`,
+          [reference, actor],
+        )
+      }
       await client.query('COMMIT')
-      return rows[0]
+      return { ...rows[0], test_fulfilment_ready: status === 'VERIFIED' }
     } catch (error) {
       await client.query('ROLLBACK')
       throw error

@@ -4,6 +4,7 @@ import { CheckoutGateway } from './paystack.mjs'
 import { createCheckoutServer } from './app.mjs'
 
 const enabled = process.env.CHECKOUT_ENABLED === 'true'
+const intakePaused = process.env.CHECKOUT_INTAKE_PAUSED === 'true'
 const secretKey = process.env.PAYSTACK_TEST_SECRET_KEY
 const signingSecret = process.env.PAYSTACK_WEBHOOK_SECRET
 const stagingPassword = process.env.CHECKOUT_STAGING_PASSWORD
@@ -31,6 +32,7 @@ try {
     store,
     gateway,
     enabled,
+    intakePaused,
     appUrl,
     secretKey,
     signingSecret,

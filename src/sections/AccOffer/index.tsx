@@ -33,7 +33,7 @@ export function AccOffer() {
             dates require approval.
           </small>
           <a className="button button-green" href={accProduct.checkoutHref}>
-            Review checkout
+            Get ACC for {accProduct.price}
           </a>
           <p className="edition-note">
             Purchases are not open yet. You can review the checkout preparation screen without

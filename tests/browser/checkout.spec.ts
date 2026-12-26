@@ -13,6 +13,11 @@ const pending = {
   mode: 'test',
   accessStatus: 'NOT_CONFIGURED',
 }
+const savedSession = {
+  token: 'A'.repeat(43),
+  attempt: 'browser-test-attempt',
+  reference: pending.reference,
+}
 
 test('TEST checkout sends buyer details without a browser price and recovers verified payment after return', async ({
   page,
@@ -93,6 +98,75 @@ test('forged return cannot verify payment without checkout credentials', async (
   ).toBeVisible()
   await expect(page.locator('form')).toHaveCount(0)
   expect(calls.every((path) => path.endsWith('/config'))).toBe(true)
+})
+
+test('only a verified order reports a TEST entitlement and protected access remains unavailable', async ({
+  page,
+}) => {
+  await page.addInitScript((session) => {
+    sessionStorage.setItem('edge-acc-test-checkout', JSON.stringify(session))
+  }, savedSession)
+  let orderStatus = 'PENDING'
+  await page.route('**/api/checkout/**', (route) => {
+    const path = new URL(route.request().url()).pathname
+    return route.fulfill({
+      json: path.endsWith('/config')
+        ? config
+        : { ...pending, status: orderStatus, testFulfilmentStatus: 'TEST_DELIVERY_READY' },
+    })
+  })
+
+  await page.goto('/checkout?reference=' + pending.reference)
+  await expect(page.getByRole('alert')).toContainText('Could not restore checkout.')
+  await expect(page.getByText('Your TEST entitlement is ready.', { exact: false })).toHaveCount(0)
+
+  orderStatus = 'VERIFIED'
+  await page.reload()
+  await expect(page.getByText('Reference: ' + pending.reference, { exact: true })).toBeVisible()
+  await expect(
+    page.getByText(
+      'TEST payment verified by the server. Your TEST entitlement is ready. Protected book access is unavailable in this environment.',
+      { exact: true },
+    ),
+  ).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('paused TEST checkout lets a buyer check a saved order while new payments stay disabled', async ({
+  page,
+}) => {
+  const orderPath = '/api/checkout/orders/' + pending.reference
+  const verificationPath = orderPath + '/verify'
+  const submissions: string[] = []
+  await page.addInitScript((session) => {
+    sessionStorage.setItem('edge-acc-test-checkout', JSON.stringify(session))
+  }, savedSession)
+  await page.route('**/api/checkout/**', (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'POST') submissions.push(path)
+    if (path.endsWith('/config'))
+      return route.fulfill({ json: { ...config, acceptingOrders: false } })
+    if (path === orderPath && request.method() === 'GET')
+      return route.fulfill({ json: { ...pending, status: 'CHECKOUT_READY' } })
+    if (path === verificationPath && request.method() === 'POST')
+      return route.fulfill({ json: { ...pending, status: 'VERIFIED' } })
+    return route.fulfill({ status: 501, json: { error: 'Unexpected checkout request' } })
+  })
+
+  await page.goto('/checkout')
+  const checkout = page.getByRole('region', { name: 'Paystack TEST checkout' })
+  await expect(checkout.getByText('New TEST payments are paused.', { exact: false })).toBeVisible()
+  await expect(checkout.getByText('Reference: ' + pending.reference, { exact: true })).toBeVisible()
+  const continuePayment = checkout.getByRole('button', { name: 'Continue TEST payment' })
+  await expect(continuePayment).toBeDisabled()
+  await expect(checkout.getByRole('button', { name: 'Start a different TEST attempt' })).toHaveCount(0)
+  expect(submissions).toEqual([])
+
+  await checkout.getByRole('button', { name: 'Check payment status' }).click()
+  await expect(checkout.getByText('TEST payment verified by the server.', { exact: false })).toBeVisible()
+  await expect(continuePayment).toBeDisabled()
+  expect(submissions).toEqual([verificationPath])
 })
 
 test('an interrupted initialization retries the original order and browser attempt', async ({

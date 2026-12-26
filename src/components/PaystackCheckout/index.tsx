@@ -31,6 +31,7 @@ export function PaystackCheckout({
   onAvailabilityChange: (enabled: boolean) => void
 }) {
   const [enabled, setEnabled] = useState(false)
+  const [acceptingOrders, setAcceptingOrders] = useState(false)
   const [session, setSession] = useState<CheckoutSession | null>(null)
   const [order, setOrder] = useState<CheckoutOrder | null>(null)
   const [busy, setBusy] = useState(false)
@@ -47,7 +48,8 @@ export function PaystackCheckout({
         const config = await checkoutConfig()
         if (!active) return
         setEnabled(config.enabled)
-        onAvailabilityChange(config.enabled)
+        setAcceptingOrders(config.acceptingOrders)
+        onAvailabilityChange(config.acceptingOrders)
         if (!config.enabled) return
         configured = true
         const saved = readCheckoutSession()
@@ -168,7 +170,12 @@ export function PaystackCheckout({
       </div>
     )
   const canPay =
-    (!order && Boolean(buyer)) || order?.status === 'PENDING' || order?.status === 'CHECKOUT_READY'
+    acceptingOrders &&
+    ((!order && Boolean(buyer)) || order?.status === 'PENDING' || order?.status === 'CHECKOUT_READY')
+  const orderDescription =
+    order?.testFulfilmentStatus === 'TEST_DELIVERY_READY'
+      ? 'TEST payment verified by the server. Your TEST entitlement is ready. Protected book access is unavailable in this environment.'
+      : order && descriptions[order.status]
   return (
     <section className={styles.panel} aria-labelledby="test-payment-title" aria-busy={busy}>
       <h3 id="test-payment-title">Paystack TEST checkout</h3>
@@ -176,10 +183,13 @@ export function PaystackCheckout({
         Use example buyer details and Paystack test payment details only. No real payment or book
         delivery is available.
       </p>
+      {!acceptingOrders && (
+        <p role="status">New TEST payments are paused. You can still check an existing order.</p>
+      )}
       {order && (
         <div className={styles.order}>
           <p className={styles.reference}>Reference: {order.reference}</p>
-          <p role="status">{descriptions[order.status]}</p>
+          <p role="status">{orderDescription}</p>
         </div>
       )}
       {order && (
@@ -217,8 +227,8 @@ export function PaystackCheckout({
           </button>
         )}
       </div>
-      {!buyer && !order && <p>Review your name and email above to prepare a TEST order.</p>}
-      {(session || error) && (
+      {acceptingOrders && !buyer && !order && <p>Review your name and email above to prepare a TEST order.</p>}
+      {acceptingOrders && (session || error) && (
         <button className={styles.reset} type="button" disabled={busy} onClick={reset}>
           Start a different TEST attempt
         </button>

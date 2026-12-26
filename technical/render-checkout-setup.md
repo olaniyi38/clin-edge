@@ -13,9 +13,11 @@ The user confirmed ₦7,500 NGN and chose a Render Node Web Service with Supabas
 | --- | --- |
 | `NODE_VERSION` | `22.20.0` |
 | `CHECKOUT_ENABLED` | `true` for the authorised TEST staging session; otherwise `false` |
+| `CHECKOUT_INTAKE_PAUSED` | Optional. Set to `true` with checkout enabled to stop order creation and opening hosted payment while preserving verification and webhook processing. |
 | `PUBLIC_APP_URL` | The exact HTTPS service origin, without a trailing slash |
 | `CHECKOUT_STAGING_PASSWORD` | A separate generated password of at least 32 characters, supplied before the first deployment. Testers sign in as `checkout`. |
 | `DATABASE_URL` | Supabase Connect → Session pooler URI on port `5432`, with the database password substituted and `sslmode=verify-full` appended. Encode reserved characters in the password for use in a URI. |
+| `NODE_EXTRA_CA_CERTS` | `./server/checkout/supabase-postgres-ca.crt`, the official public Supabase root certificate included on the staging branch. |
 | `PAYSTACK_TEST_SECRET_KEY` | The authorised TEST secret, entered securely; never use a `VITE_` variable |
 | `PAYSTACK_WEBHOOK_SECRET` | Active `whsec_` signing secret, if timestamped webhook signing is enabled; otherwise leave unset |
 
@@ -25,9 +27,19 @@ Render startup requires the tester password. The health check is accessible with
 
 ## Database verification
 
+The Frankfurt staging project was provisioned on the Free plan with the Data API disabled. The SQL Editor applied checkout migration version 1 and returned zero orders, zero audit entries and zero jobs before the first payment. The migration applied schema only.
+
 The Node service applies `server/checkout/schema.sql` and records migration version 1 under a transaction and advisory lock. If applying the schema in the Supabase SQL Editor ahead of deployment, use the same schema file and create the migration record in the same transaction. Verify the orders, audit and jobs tables are present and empty before the first hosted payment. Keep the local checkout environment pointed at its local database.
 
 After enabling checkout, require HTTP 200 from `/api/checkout/health`. The enabled health handler queries Postgres, so a response with `ok: true` and `enabled: true` verifies the Render service can reach Supabase. Keep both the test account credentials and Supabase connection URI in Render's server environment.
+
+The first Render deployment built commit `009d490` from `codex/acc-checkout-staging` with Node 22.20.0 and pnpm 11.15.1. The [staging health endpoint](https://edge-academy-checkout-test.onrender.com/api/checkout/health) returned `ok: true` and `enabled: false` on that initial deployment.
+
+A read-only Render build probe initially stopped at TLS certificate validation. Staging commit `13abc1e` includes the official Supabase root CA. After setting `NODE_EXTRA_CA_CERTS` and replacing the database password, Render's health endpoint returned `ok: true` and `enabled: true`, which confirms its database check passed with the live TEST process. The standard build command was restored.
+
+The Paystack TEST webhook is registered at `https://edge-academy-checkout-test.onrender.com/api/checkout/webhook`. On 26 December 2026 at 18:47:42 UTC, Paystack recorded the first ₦7,500 TEST payment as successful for `ACC-TEST-97852f91-b483-40ba-9a85-3ceee4be047d`. Supabase shows one hosted order in state `VERIFIED`, one completed verification job with one attempt, and a `verification.verified` audit entry by `webhook-worker`. The old local TEST orders were left in local Postgres.
+
+The same reference was reused throughout. The first initialization rejected the `.invalid` email, so the existing staging order was corrected to `acc-test@example.com`. Initial browser attempts left the transaction abandoned. The user completed the payment on the existing checkout. This verifies the hosted payment and webhook milestone only. TEST entitlement mapping and the remaining D-01–D-12 acceptance work are still open.
 
 ## Paystack and acceptance
 
@@ -35,7 +47,9 @@ Set the **TEST webhook** to `https://YOUR-SERVICE/api/checkout/webhook`. The ser
 
 Verify the config advertises TEST mode and 750000 kobo/NGN. Complete an actual hosted TEST payment, then check its server-verified status. Test pending, failure, provider outage, repeated callbacks/webhooks and restart recovery. Reconcile PostgreSQL orders, verification audit and jobs with Paystack TEST records. Record redacted evidence against D-01–D-12; a successful initialization alone is not payment or delivery acceptance.
 
-Database migrations run under a transaction/advisory lock on startup. Existing order, audit and queue tables are retained on redeploy. Before later schema changes, rehearse backup/restore and compatible rollback. Checkout disablement preserves records but also pauses its verification worker; re-enable after recovery to resume persisted jobs.
+Database migrations run under a transaction/advisory lock on startup. Migration v2 adds TEST entitlement and copy mappings and worker lease IDs. Earlier verified orders and their audit records are retained without creating historical mappings. For D-01, start a new TEST order on v2 and verify one `VERIFIED` order, `L1-TEST` entitlement and `TEST-ACC-C-*` copy mapping. Confirm the `GENERATED` status, protection profile and zero regenerations, then verify the same mapping after an authenticated event replay. Neither the migration nor TEST checkout serves book content.
+
+Use the intake pause for a checkout incident if verification can safely continue. Confirm `enabled: true` and `acceptingOrders: false` in health, and restore `acceptingOrders: true` when ready to resume. Previously issued Paystack links can still receive TEST payments. Full checkout disablement also stops the verification worker, and re-enabling checkout resumes persisted jobs. Before later schema changes, rehearse backup/restore and compatible rollback.
 
 ## Remaining engineering before real purchases
 
@@ -45,4 +59,4 @@ Database migrations run under a transaction/advisory lock on startup. Existing o
 - Recovery currently relies on the same browser tab's session storage. There is no email-based order recovery or cross-device identity. A provider-accepted initialization whose response is lost may need operator reconciliation of the existing reference; do not create another charge automatically.
 - Confirm final privacy/retention, terms, campaign/tax decisions, monitoring, backups and launch approval. This service stores example buyer names/emails in the database; no real buyer data is authorised for this staging milestone.
 
-Reference: [Render Node services](https://render.com/docs/deploy-node-express-app), [Render regions](https://render.com/docs/regions), [Supabase Postgres connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [Paystack webhooks](https://paystack.com/docs/payments/webhooks/).
+Reference: [Render Node services](https://render.com/docs/deploy-node-express-app), [Render regions](https://render.com/docs/regions), [Supabase Postgres connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [Supabase TLS verification and CA certificate](https://supabase.com/docs/guides/platform/ssl-enforcement), [Paystack webhooks](https://paystack.com/docs/payments/webhooks/).

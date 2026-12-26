@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createHmac, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { CheckoutStore } from '../store.mjs'
 import { createCheckoutServer } from '../app.mjs'
@@ -20,15 +21,13 @@ const goodTransaction = (reference) => ({
   domain: 'test',
 })
 
-async function fixture(t, { interval = 60000, stagingPassword } = {}) {
+async function fixture(t, { interval = 60000, stagingPassword, beforeMigrations } = {}) {
   const admin = new pg.Pool({ connectionString: database })
   const schema = 'checkout_' + randomBytes(10).toString('hex')
   await admin.query(`CREATE SCHEMA ${schema}`)
   const store = new CheckoutStore(
     new pg.Pool({ connectionString: database, options: '-c search_path=' + schema }),
   )
-  await store.migrate()
-  await store.migrate()
   const gateway = {
     initializations: 0,
     initializeOrder: async () => {
@@ -38,12 +37,13 @@ async function fixture(t, { interval = 60000, stagingPassword } = {}) {
     verifyOrder: async (reference) => goodTransaction(reference),
   }
   const servers = []
-  async function start() {
+  async function start({ intakePaused = false } = {}) {
     const server = createCheckoutServer({
       store,
       gateway,
       appUrl: 'http://localhost:5173',
       enabled: true,
+      intakePaused,
       secretKey: secret,
       stagingPassword,
       workerInterval: interval,
@@ -52,7 +52,6 @@ async function fixture(t, { interval = 60000, stagingPassword } = {}) {
     servers.push(server)
     return 'http://127.0.0.1:' + server.address().port
   }
-  const base = await start()
   t.after(async () => {
     await Promise.all(
       servers
@@ -63,6 +62,10 @@ async function fixture(t, { interval = 60000, stagingPassword } = {}) {
     await admin.query(`DROP SCHEMA ${schema} CASCADE`)
     await admin.end()
   })
+  await beforeMigrations?.(store.pool)
+  await store.migrate()
+  await store.migrate()
+  const base = await start()
   async function request(
     path,
     { method = 'GET', token, attempt, body, headers = {}, baseUrl = base } = {},
@@ -136,6 +139,7 @@ test('fixed server price, protected status, idempotent creation and interrupted-
   assert.equal(duplicate.body.amount, 750000)
   assert.equal(duplicate.body.mode, 'test')
   assert.equal(duplicate.body.accessStatus, 'NOT_CONFIGURED')
+  assert.equal(duplicate.body.testFulfilmentStatus, 'NONE')
   for (const key of ['buyer_email', 'buyer_name', 'token_hash', 'authorization_url'])
     assert.equal(key in duplicate.body, false)
   assert.equal(
@@ -203,8 +207,8 @@ test('concurrent initialization on separate workers reuses the same hosted check
   assert.equal((await store.get(session.reference)).status, 'CHECKOUT_READY')
 })
 
-test('provider outage and pending are retryable on the same order; verification is authoritative and replay-safe', async (t) => {
-  const { request, create, gateway, store } = await fixture(t)
+test('provider outage and pending are retryable; concurrent verification creates one TEST mapping', async (t) => {
+  const { request, create, gateway, store, start } = await fixture(t)
   const session = await create()
   const path = '/orders/' + session.reference + '/verify'
   gateway.verifyOrder = async () => {
@@ -213,15 +217,22 @@ test('provider outage and pending are retryable on the same order; verification 
   assert.equal((await request(path, { ...session, method: 'POST' })).status, 503)
   assert.equal((await store.get(session.reference)).status, 'PENDING')
   gateway.verifyOrder = async (reference) => ({ ...goodTransaction(reference), status: 'pending' })
-  assert.equal((await request(path, { ...session, method: 'POST' })).status, 202)
+  const pending = await request(path, { ...session, method: 'POST' })
+  assert.equal(pending.status, 202)
+  assert.equal(pending.body.testFulfilmentStatus, 'NONE')
   gateway.verifyOrder = async (reference) => goodTransaction(reference)
+  const second = await start()
   const results = await Promise.all(
-    Array.from({ length: 4 }, () => request(path, { ...session, method: 'POST' })),
+    [undefined, second, undefined, second].map((baseUrl) =>
+      request(path, { ...session, method: 'POST', baseUrl }),
+    ),
   )
   assert.ok(
     results.every(
       (result) =>
-        result.body.status === 'VERIFIED' && result.body.accessStatus === 'NOT_CONFIGURED',
+        result.body.status === 'VERIFIED' &&
+        result.body.accessStatus === 'NOT_CONFIGURED' &&
+        result.body.testFulfilmentStatus === 'TEST_DELIVERY_READY',
     ),
   )
   const audit = await store.pool.query(
@@ -229,6 +240,23 @@ test('provider outage and pending are retryable on the same order; verification 
     [session.reference],
   )
   assert.equal(audit.rowCount, 1)
+  const mappings = await store.pool.query(
+    `SELECT entitlement.id, entitlement.licence_class, copy.copy_id, copy.protection_version,
+      copy.fulfilment_status, copy.regeneration_count FROM acc_checkout_test_entitlements entitlement
+     JOIN acc_checkout_test_copies copy ON copy.entitlement_id=entitlement.id
+     WHERE entitlement.reference=$1`,
+    [session.reference],
+  )
+  assert.equal(mappings.rowCount, 1)
+  assert.equal(mappings.rows[0].licence_class, 'L1-TEST')
+  assert.match(mappings.rows[0].copy_id, /^TEST-ACC-C-[a-f0-9-]{36}$/)
+  assert.equal(mappings.rows[0].protection_version, 'ACC-E1-PROT-v1.0')
+  assert.equal(mappings.rows[0].fulfilment_status, 'GENERATED')
+  assert.equal(mappings.rows[0].regeneration_count, 0)
+  const resumed = await request('/attempts/' + session.attempt, session)
+  assert.equal(resumed.body.testFulfilmentStatus, 'TEST_DELIVERY_READY')
+  assert.equal(JSON.stringify(resumed.body).includes(mappings.rows[0].copy_id), false)
+  assert.equal(JSON.stringify(resumed.body).includes(mappings.rows[0].id), false)
   assert.equal(
     (await request('/orders/' + session.reference + '/initialize', { ...session, method: 'POST' }))
       .status,
@@ -247,11 +275,12 @@ for (const [field, value] of [
     const { request, create, gateway } = await fixture(t)
     const session = await create()
     gateway.verifyOrder = async (reference) => ({ ...goodTransaction(reference), [field]: value })
-    assert.equal(
-      (await request('/orders/' + session.reference + '/verify', { ...session, method: 'POST' }))
-        .body.status,
-      'REJECTED',
-    )
+    const result = await request('/orders/' + session.reference + '/verify', {
+      ...session,
+      method: 'POST',
+    })
+    assert.equal(result.body.status, 'REJECTED')
+    assert.equal(result.body.testFulfilmentStatus, 'NONE')
   })
 }
 
@@ -270,7 +299,38 @@ test('a provider transaction cannot verify two orders concurrently', async (t) =
   assert.deepEqual(orders.map((order) => order.status).sort(), ['REJECTED', 'VERIFIED'])
 })
 
-test('authenticated webhooks enqueue durably, survive worker restart and never grant access', async (t) => {
+test('lookup without verification, a failed payment and an unknown reference create no TEST records', async (t) => {
+  const { request, create, gateway, store } = await fixture(t)
+  const session = await create()
+  const path = '/orders/' + session.reference
+  assert.equal((await request(path, session)).body.testFulfilmentStatus, 'NONE')
+  gateway.verifyOrder = async (reference) => ({ ...goodTransaction(reference), status: 'failed' })
+  const failed = await request(path + '/verify', { ...session, method: 'POST' })
+  assert.equal(failed.body.status, 'FAILED')
+  assert.equal(failed.body.testFulfilmentStatus, 'NONE')
+  assert.equal(
+    (await request('/orders/ACC-TEST-unknown/verify', { ...session, method: 'POST' })).status,
+    404,
+  )
+  assert.equal((await store.pool.query('SELECT * FROM acc_checkout_test_entitlements')).rowCount, 0)
+  assert.equal((await store.pool.query('SELECT * FROM acc_checkout_test_copies')).rowCount, 0)
+})
+
+test('copy-mapping failure rolls back verification and entitlement so the same order can recover', async (t) => {
+  const { request, create, store } = await fixture(t)
+  const session = await create()
+  const path = '/orders/' + session.reference + '/verify'
+  await store.pool.query('ALTER TABLE acc_checkout_test_copies ADD CONSTRAINT fixture_failure CHECK (false)')
+  assert.equal((await request(path, { ...session, method: 'POST' })).status, 503)
+  assert.equal((await store.get(session.reference)).status, 'PENDING')
+  assert.equal((await store.pool.query('SELECT * FROM acc_checkout_test_entitlements')).rowCount, 0)
+  assert.equal((await store.pool.query('SELECT * FROM acc_checkout_audit')).rowCount, 1)
+  await store.pool.query('ALTER TABLE acc_checkout_test_copies DROP CONSTRAINT fixture_failure')
+  const recovered = await request(path, { ...session, method: 'POST' })
+  assert.equal(recovered.body.testFulfilmentStatus, 'TEST_DELIVERY_READY')
+})
+
+test('authenticated webhook replay and worker restart preserve one TEST mapping and no book access', async (t) => {
   const { request, create, store, start, servers } = await fixture(t, { interval: 30 })
   const session = await create()
   await new Promise((resolve) => servers[0].close(resolve))
@@ -302,6 +362,104 @@ test('authenticated webhooks enqueue durably, survive worker restart and never g
   assert.equal((await store.get(session.reference)).status, 'VERIFIED')
   const result = await request('/orders/' + session.reference, { ...session, baseUrl })
   assert.equal(result.body.accessStatus, 'NOT_CONFIGURED')
+  assert.equal(result.body.testFulfilmentStatus, 'TEST_DELIVERY_READY')
+  const replay = await request('/webhook', {
+    method: 'POST',
+    body: raw,
+    headers: { 'x-paystack-signature': signature },
+    baseUrl,
+  })
+  assert.equal(replay.status, 200)
+  assert.deepEqual(
+    (await store.pool.query('SELECT action FROM acc_checkout_audit ORDER BY id')).rows.map(
+      ({ action }) => action,
+    ),
+    ['order.created', 'verification.verified', 'test_entitlement.created', 'test_copy.mapped'],
+  )
+})
+
+test('intake pause blocks new payments while an existing TEST payment can settle', async (t) => {
+  const { request, create, start, gateway } = await fixture(t)
+  const session = await create()
+  const baseUrl = await start({ intakePaused: true })
+  const path = '/orders/' + session.reference
+  const config = await request('/config', { baseUrl })
+  assert.equal(config.body.enabled, true)
+  assert.equal(config.body.acceptingOrders, false)
+  assert.equal((await request('/health', { baseUrl })).body.acceptingOrders, false)
+  const newAttempt = { ...session, attempt: randomUUID(), method: 'POST', body: buyer, baseUrl }
+  assert.equal((await request('/orders', newAttempt)).status, 503)
+  assert.equal((await request(path + '/initialize', { ...session, method: 'POST', baseUrl })).status, 503)
+  assert.equal(gateway.initializations, 0)
+  assert.equal((await request(path, { ...session, baseUrl })).body.status, 'PENDING')
+
+  const raw = JSON.stringify({
+    event: 'charge.success',
+    data: { reference: session.reference, domain: 'test' },
+  })
+  const signature = createHmac('sha512', secret).update(raw).digest('hex')
+  const webhook = await request('/webhook', {
+    method: 'POST', body: raw, headers: { 'x-paystack-signature': signature }, baseUrl,
+  })
+  assert.equal(webhook.status, 200)
+  const verified = await request(path + '/verify', { ...session, method: 'POST', baseUrl })
+  assert.equal(verified.status, 200)
+  assert.equal(verified.body.testFulfilmentStatus, 'TEST_DELIVERY_READY')
+})
+
+test('v2 preserves historical v1 verification and status without synthesizing historical records', async (t) => {
+  const reference = 'ACC_TEST_legacy-reference'
+  const session = { token: randomBytes(32).toString('base64url'), attempt: randomUUID() }
+  const { request, store } = await fixture(t, {
+    beforeMigrations: async (pool) => {
+      await pool.query(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'))
+      await pool.query(`CREATE TABLE acc_checkout_migrations (
+        version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now()
+      ); INSERT INTO acc_checkout_migrations(version) VALUES(1)`)
+      await pool.query(
+        `INSERT INTO acc_checkout_orders
+         (reference,token_hash,idempotency_key,request_hash,product_code,buyer_name,buyer_email,
+         amount,currency,mode,status,transaction_id,gateway_status,verified_at)
+         VALUES($1,$2,$3,'historical','ACC-E1','Example','example@example.invalid',
+         750000,'NGN','test','VERIFIED','historical','success','2026-01-01T12:00:00Z')`,
+        [reference, createHash('sha256').update(session.token).digest('hex'), session.attempt],
+      )
+      await pool.query(
+        `INSERT INTO acc_checkout_audit(reference,action,actor)
+         VALUES($1,'verification.verified','webhook-worker')`,
+        [reference],
+      )
+    },
+  })
+  const response = await request('/orders/' + reference + '/verify', { ...session, method: 'POST' })
+  assert.equal(response.status, 200)
+  assert.equal(response.body.status, 'VERIFIED')
+  assert.equal(response.body.verifiedAt, '2026-01-01T12:00:00.000Z')
+  assert.equal(response.body.testFulfilmentStatus, 'NONE')
+  assert.equal((await store.pool.query('SELECT * FROM acc_checkout_audit')).rowCount, 1)
+  assert.equal((await store.pool.query('SELECT * FROM acc_checkout_test_entitlements')).rowCount, 0)
+  assert.equal((await store.pool.query('SELECT * FROM acc_checkout_test_copies')).rowCount, 0)
+})
+
+test('a late worker cannot finish a reclaimed lease and exhausted work receives a fresh budget', async (t) => {
+  const { store, create } = await fixture(t)
+  const { reference } = await create()
+  await store.enqueue(reference)
+  const stale = await store.takeJob()
+  await store.pool.query(
+    "UPDATE acc_checkout_jobs SET attempts=7, locked_until=now()-interval '1 second' WHERE reference=$1",
+    [reference],
+  )
+  const current = await store.takeJob()
+  assert.notEqual(current.lease_id, stale.lease_id)
+  await store.finishJob(stale, false)
+  await store.finishJob(current, true)
+  const failed = await store.pool.query('SELECT state, attempts FROM acc_checkout_jobs WHERE reference=$1', [reference])
+  assert.deepEqual(failed.rows, [{ state: 'FAILED', attempts: 8 }])
+  await store.enqueue(reference)
+  const retried = await store.takeJob()
+  assert.equal(retried.attempts, 0)
+  assert.equal(retried.reason, null)
 })
 
 test('timestamped webhook signatures reject stale, malformed and downgrade attempts', () => {
