@@ -37,7 +37,7 @@ async function fixture(t, { interval = 60000, stagingPassword, beforeMigrations 
     verifyOrder: async (reference) => goodTransaction(reference),
   }
   const servers = []
-  async function start({ intakePaused = false } = {}) {
+  async function start({ intakePaused = false, workerInterval = interval } = {}) {
     const server = createCheckoutServer({
       store,
       gateway,
@@ -46,7 +46,7 @@ async function fixture(t, { interval = 60000, stagingPassword, beforeMigrations 
       intakePaused,
       secretKey: secret,
       stagingPassword,
-      workerInterval: interval,
+      workerInterval,
     })
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
     servers.push(server)
@@ -322,7 +322,7 @@ for (const [field, value] of [
   ['id', ''],
 ]) {
   test('rejects successful provider result with mismatched ' + field, async (t) => {
-    const { request, create, gateway } = await fixture(t)
+    const { request, create, gateway, store } = await fixture(t)
     const session = await create()
     gateway.verifyOrder = async (reference) => ({ ...goodTransaction(reference), [field]: value })
     const result = await request('/orders/' + session.reference + '/verify', {
@@ -331,6 +331,22 @@ for (const [field, value] of [
     })
     assert.equal(result.body.status, 'REJECTED')
     assert.equal(result.body.testFulfilmentStatus, 'NONE')
+    const order = await store.get(session.reference)
+    assert.equal(order.status, 'REJECTED')
+    assert.equal(order.gateway_status, 'success')
+    assert.equal(order.reason, 'transaction_mismatch')
+    assert.equal(order.verified_at, null)
+    assert.equal(order.transaction_id, null)
+    const audit = await store.pool.query(
+      'SELECT action, actor FROM acc_checkout_audit WHERE reference=$1 ORDER BY id',
+      [session.reference],
+    )
+    assert.deepEqual(audit.rows, [
+      { action: 'order.created', actor: 'buyer' },
+      { action: 'verification.rejected', actor: 'buyer-session' },
+    ])
+    assert.equal((await store.pool.query('SELECT id FROM acc_checkout_test_entitlements')).rowCount, 0)
+    assert.equal((await store.pool.query('SELECT copy_id FROM acc_checkout_test_copies')).rowCount, 0)
   })
 }
 
@@ -364,6 +380,43 @@ test('lookup without verification, a failed payment and an unknown reference cre
   )
   assert.equal((await store.pool.query('SELECT * FROM acc_checkout_test_entitlements')).rowCount, 0)
   assert.equal((await store.pool.query('SELECT * FROM acc_checkout_test_copies')).rowCount, 0)
+})
+
+test('D-05 signed unmapped TEST references log safe correlation and create no checkout records', async (t) => {
+  const { request, store } = await fixture(t)
+  const warn = t.mock.method(console, 'warn', () => {})
+  const submit = (reference, valid = true) => {
+    const raw = JSON.stringify({
+      event: 'charge.success',
+      data: { reference, domain: 'test', customer: { email: 'example@example.invalid' } },
+    })
+    const signature = createHmac('sha512', secret).update(raw).digest('hex')
+    return request('/webhook', {
+      method: 'POST',
+      body: raw,
+      headers: { 'x-paystack-signature': valid ? signature : '0'.repeat(128) },
+    })
+  }
+  const reference = 'ACC-TEST-' + randomUUID()
+  assert.equal((await submit(reference, false)).status, 401)
+  assert.equal(warn.mock.callCount(), 0)
+  const expected = { event: 'checkout.webhook.rejected', reason: 'unknown_order_reference' }
+  const legacyReference = 'ACC_TEST_' + randomUUID()
+  for (const candidate of [reference, legacyReference, 'example@example.invalid', undefined]) {
+    assert.deepEqual(await submit(candidate), { status: 404, body: { error: 'Unknown order' } })
+  }
+  assert.deepEqual(
+    warn.mock.calls.map(({ arguments: args }) => args.map((line) => JSON.parse(line))),
+    [
+      [{ ...expected, referenceFingerprint: createHash('sha256').update(reference).digest('hex') }],
+      [{ ...expected, referenceFingerprint: createHash('sha256').update(legacyReference).digest('hex') }],
+      [expected],
+      [expected],
+    ],
+  )
+  assert.equal((await store.pool.query('SELECT reference FROM acc_checkout_jobs')).rowCount, 0)
+  assert.equal((await store.pool.query('SELECT id FROM acc_checkout_test_entitlements')).rowCount, 0)
+  assert.equal((await store.pool.query('SELECT copy_id FROM acc_checkout_test_copies')).rowCount, 0)
 })
 
 test('copy-mapping failure rolls back verification and entitlement so the same order can recover', async (t) => {
@@ -426,6 +479,56 @@ test('authenticated webhook replay and worker restart preserve one TEST mapping 
     ),
     ['order.created', 'verification.verified', 'test_entitlement.created', 'test_copy.mapped'],
   )
+})
+
+test('D-09 acknowledged webhook survives shutdown before verification and replays the same mapping', async (t) => {
+  const { request, create, store, gateway, start, servers } = await fixture(t, {
+    interval: 2_147_483_647,
+  })
+  const { reference } = await create()
+  let verifications = 0
+  gateway.verifyOrder = async (requestedReference) => {
+    verifications++
+    return goodTransaction(requestedReference)
+  }
+  const raw = JSON.stringify({ event: 'charge.success', data: { reference, domain: 'test' } })
+  const signature = createHmac('sha512', secret).update(raw).digest('hex')
+  const webhook = { method: 'POST', body: raw, headers: { 'x-paystack-signature': signature } }
+  const job = async () => (
+    await store.pool.query('SELECT state, attempts FROM acc_checkout_jobs WHERE reference=$1', [reference])
+  ).rows[0]
+  const mappings = async () => (
+    await store.pool.query(
+      `SELECT entitlement.id, copy.copy_id FROM acc_checkout_test_entitlements entitlement
+       JOIN acc_checkout_test_copies copy ON copy.entitlement_id=entitlement.id
+       WHERE entitlement.reference=$1`,
+      [reference],
+    )
+  ).rows
+
+  assert.deepEqual(await request('/webhook', webhook), { status: 200, body: { accepted: true } })
+  assert.deepEqual(await job(), { state: 'QUEUED', attempts: 0 })
+  assert.equal((await store.get(reference)).status, 'PENDING')
+  assert.deepEqual(await mappings(), [])
+  await new Promise((resolve) => servers[0].close(resolve))
+  assert.equal(verifications, 0)
+
+  const baseUrl = await start({ workerInterval: 30 })
+  const deadline = Date.now() + 4000
+  while ((await job()).state !== 'COMPLETE' && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.deepEqual(await job(), { state: 'COMPLETE', attempts: 1 })
+  assert.equal((await store.get(reference)).status, 'VERIFIED')
+  const settledMappings = await mappings()
+  assert.equal(settledMappings.length, 1)
+
+  assert.deepEqual(await request('/webhook', { ...webhook, baseUrl }), {
+    status: 200,
+    body: { accepted: true },
+  })
+  assert.deepEqual(await job(), { state: 'COMPLETE', attempts: 1 })
+  assert.deepEqual(await mappings(), settledMappings)
+  assert.equal(verifications, 1)
 })
 
 test('intake pause blocks new payments while an existing TEST payment can settle', async (t) => {

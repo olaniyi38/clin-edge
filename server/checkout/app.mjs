@@ -6,6 +6,7 @@ import { validWebhook } from './paystack.mjs'
 
 const hash = (value) => createHash('sha256').update(value).digest('hex')
 const stagingCookie = '__Host-acc-staging'
+const generatedReference = /^(?:ACC-TEST-|ACC_TEST_)[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const PRODUCT = Object.freeze({
   code: 'ACC-E1',
   name: 'The Art of Clinical Conversations',
@@ -296,9 +297,18 @@ export function createCheckoutServer({
           }
           if (event?.event !== 'charge.success' || event.data?.domain !== 'test')
             return send(response, 200, { accepted: false })
-          const order =
-            typeof event.data.reference === 'string' && (await store.get(event.data.reference))
-          if (!order) throw fail(404, 'Unknown order')
+          const reference = event.data.reference
+          const order = typeof reference === 'string' && (await store.get(reference))
+          if (!order) {
+            console.warn(JSON.stringify({
+              event: 'checkout.webhook.rejected',
+              reason: 'unknown_order_reference',
+              ...(typeof reference === 'string' && generatedReference.test(reference)
+                ? { referenceFingerprint: hash(reference) }
+                : {}),
+            }))
+            throw fail(404, 'Unknown order')
+          }
           await store.enqueue(order.reference)
           return send(response, 200, { accepted: true })
         }
