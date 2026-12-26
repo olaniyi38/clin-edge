@@ -23,7 +23,7 @@ The user confirmed ₦7,500 NGN and chose a Render Node Web Service with Supabas
 
 The key stored on this workstation is ignored and private. It is not copied to Render automatically. Do not put credentials in this document, build commands or Git. No Paystack public key is needed for this hosted redirect flow.
 
-Render startup requires the tester password. The health check is accessible without sign-in and the public webhook requires a valid Paystack signature. The browser keeps the tester session through the hosted payment return. If using a free Render service, warm it by opening the site immediately before starting the payment.
+Render startup requires the tester password. Testers can enter it at `/staging-sign-in` if the browser does not open the HTTP Basic prompt. The staging form redirects to `/checkout` after sign-in. The health check is accessible without sign-in and the public webhook requires a valid Paystack signature. The browser keeps the tester session through the hosted payment return. If using a free Render service, warm it by opening the site immediately before starting the payment.
 
 ## Database verification
 
@@ -41,19 +41,50 @@ The Paystack TEST webhook is registered at `https://edge-academy-checkout-test.o
 
 The same reference was reused throughout. The first initialization rejected the `.invalid` email, so the existing staging order was corrected to `acc-test@example.com`. Initial browser attempts left the transaction abandoned. The user completed the payment on the existing checkout. This verifies the hosted payment and webhook milestone only. TEST entitlement mapping and the remaining D-01–D-12 acceptance work are still open.
 
+Render deploy `dep-dco14ui9lscs73cc79k0` is live at revision `d803ceb`. The health endpoint returned `enabled: true`, `acceptingOrders: true` and `deliveryReady: false`. Unauthenticated page/config requests returned HTTP 401 with `no-store` and `noindex`. A read-only Supabase query returned schema version 2, one hosted `VERIFIED` order with its original `COMPLETE` job, and zero entitlement and copy mappings. The first hosted payment remains a v1 payment-only record.
+
 ## Paystack and acceptance
 
 Set the **TEST webhook** to `https://YOUR-SERVICE/api/checkout/webhook`. The server sends `https://YOUR-SERVICE/checkout` as the callback URL when initializing a payment. Configure the active webhook signing mode consistently: with a signing secret, timestamped signatures are required and legacy signatures are refused; without one, the legacy raw-body HMAC uses the TEST secret. A new-format header never falls back to legacy validation.
 
 Verify the config advertises TEST mode and 750000 kobo/NGN. Complete an actual hosted TEST payment, then check its server-verified status. Test pending, failure, provider outage, repeated callbacks/webhooks and restart recovery. Reconcile PostgreSQL orders, verification audit and jobs with Paystack TEST records. Record redacted evidence against D-01–D-12; a successful initialization alone is not payment or delivery acceptance.
 
+On `d803ceb`, the hosted webhook rejected a fabricated payload with an invalid signature (HTTP 401). The exact revision passed lint, production build and the two boundary scans; the local build scan found no secrets or protected documents in `public/` or `dist/`. The disposable checkout suite passed 18 tests, the synthetic harness passed 42, and the Chromium suite passed 16. Hosted rejection and local scans provide partial D-07 and D-10/D-11 evidence. Complete the linked database and hosted log/storage evidence before submitting the acceptance matrix.
+
 Database migrations run under a transaction/advisory lock on startup. Migration v2 adds TEST entitlement and copy mappings and worker lease IDs. Earlier verified orders and their audit records are retained without creating historical mappings. For D-01, start a new TEST order on v2 and verify one `VERIFIED` order, `L1-TEST` entitlement and `TEST-ACC-C-*` copy mapping. Confirm the `GENERATED` status, protection profile and zero regenerations, then verify the same mapping after an authenticated event replay. Neither the migration nor TEST checkout serves book content.
+
+### Reconcile one staging reference
+
+Run the following read-only query in the restricted staging Supabase SQL Editor. Replace `ACC-TEST-REPLACE-ME` with the exact reference from Paystack TEST. The output excludes buyer details, authentication material and the hosted checkout URL.
+
+```sql
+SELECT
+  o.reference, o.status AS order_status, o.amount, o.currency,
+  o.gateway_status, o.transaction_id, o.verified_at,
+  j.state AS job_state, j.attempts,
+  e.id AS test_entitlement_id, e.licence_class,
+  c.copy_id, c.protection_version, c.fulfilment_status,
+  c.regeneration_count, c.created_at AS copy_created_at,
+  (
+    SELECT string_agg(a.action || ' by ' || a.actor, ' → ' ORDER BY a.id)
+    FROM public.acc_checkout_audit a
+    WHERE a.reference = o.reference
+  ) AS audit_sequence
+FROM public.acc_checkout_orders o
+LEFT JOIN public.acc_checkout_jobs j ON j.reference = o.reference
+LEFT JOIN public.acc_checkout_test_entitlements e ON e.reference = o.reference
+LEFT JOIN public.acc_checkout_test_copies c ON c.entitlement_id = e.id
+WHERE o.reference = 'ACC-TEST-REPLACE-ME';
+```
+
+For the first v2 success, compare `transaction_id`, reference, `750000` in minor units, `NGN` and provider status against the Paystack TEST record. Let the webhook settle before initiating any browser status check if the run is intended to prove `webhook-worker` ownership. Expect a completed job and the verification, entitlement and copy events in order. Save the redacted entitlement ID, copy ID and creation timestamp in the restricted evidence record. Re-run after an authorised replay and compare those fields. For a decline or abandonment, confirm the absence of an entitlement and copy. A v1 reference shows the historical verified payment with empty v2 mapping fields.
 
 Use the intake pause for a checkout incident if verification can safely continue. Confirm `enabled: true` and `acceptingOrders: false` in health, and restore `acceptingOrders: true` when ready to resume. Previously issued Paystack links can still receive TEST payments. Full checkout disablement also stops the verification worker, and re-enabling checkout resumes persisted jobs. Before later schema changes, rehearse backup/restore and compatible rollback.
 
 ## Remaining engineering before real purchases
 
 - Kotobee protected delivery, entitlement identity/recovery, revocation/refunds and source acceptance are still outstanding.
+- The Kotobee account dashboard showed an active license. The separate ebook admin portal opened blank in both browsers, so Cloud Ebook access and private-reader settings could not be verified. Kotobee Author for Ubuntu can inspect whether the account has an active Cloud Ebook plan and a private staging resource. Browser testing needs a Cloud-enabled Web App or Hosted Ebook paired with Cloud Ebook controls. Use the approved private staging sample to verify named access, device limits, print/export/copy controls and revocation. Verify separately that two generated buyer copies keep the approved Pattern B placement and are visible only to their assigned reader. [Ubuntu Author](https://support.kotobee.com/en/support/solutions/articles/8000096263-download-and-install-kotobee-author-for-ubuntu) · [Kotobee cloud roles](https://support.kotobee.com/en/support/solutions/articles/8000016849-introduction-to-kotobee-cloud) · [Book-specific permissions](https://support.kotobee.com/en/support/solutions/articles/8000075656-give-a-user-access-to-selected-books-or-categories)
 - Add operational visibility, reconciliation and an authorised way to inspect/retry failed jobs. Current jobs retry up to eight times with backoff; later buyer verification or an authenticated webhook can requeue an exhausted job.
 - Harden rate limiting for Render's proxy and multiple instances. Current in-memory socket-IP limit is conservative and can group testers behind the same proxy. Do not blindly trust forwarded headers.
 - Recovery currently relies on the same browser tab's session storage. There is no email-based order recovery or cross-device identity. A provider-accepted initialization whose response is lost may need operator reconciliation of the existing reference; do not create another charge automatically.

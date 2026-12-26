@@ -130,8 +130,58 @@ test('staging requires tester sign-in while the signed webhook and health check 
   assert.equal(webhook.body.accepted, true)
 })
 
+test('staging form issues the existing secure cookie only for valid same-origin sign-in', async (t) => {
+  const stagingPassword = randomBytes(32).toString('hex')
+  const { base } = await fixture(t, { stagingPassword })
+  const path = base + '/staging-sign-in'
+  const form = await fetch(path)
+  assert.equal(form.status, 200)
+  assert.match(form.headers.get('content-type'), /^text\/html/)
+  assert.match(form.headers.get('cache-control'), /no-store/)
+  assert.equal(form.headers.get('x-robots-tag'), 'noindex')
+  assert.match(form.headers.get('content-security-policy'), /frame-ancestors 'none'/)
+  const html = await form.text()
+  assert.match(html, /<form method="post" action="\/staging-sign-in">/)
+  assert.match(html, /type="password"/)
+  assert.equal(html.includes(stagingPassword), false)
+
+  const submit = (password, origin = 'http://localhost:5173') => fetch(path + '?next=https://example.invalid/', {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { origin },
+    body: new URLSearchParams({ password }),
+  })
+  const crossOrigin = await submit(stagingPassword, 'https://example.invalid')
+  assert.equal(crossOrigin.status, 403)
+  assert.equal(crossOrigin.headers.get('set-cookie'), null)
+  assert.equal((await submit('x'.repeat(8300))).status, 413)
+  const invalid = await submit('invalid-staging-password')
+  assert.equal(invalid.status, 401)
+  assert.equal(invalid.headers.get('www-authenticate'), null)
+  assert.equal(invalid.headers.get('set-cookie'), null)
+  assert.equal((await invalid.text()).includes('invalid-staging-password'), false)
+
+  const valid = await submit(stagingPassword)
+  assert.equal(valid.status, 303)
+  assert.equal(valid.headers.get('location'), '/checkout')
+  const cookie = valid.headers.get('set-cookie')
+  assert.match(cookie, /^__Host-acc-staging=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax$/)
+  assert.equal((await fetch(base + '/api/checkout/config')).status, 401)
+  assert.equal((await fetch(base + '/api/checkout/config', {
+    headers: { cookie: cookie.split(';', 1)[0] },
+  })).status, 200)
+
+  for (let attempt = 0; attempt < 7; attempt++)
+    assert.equal((await submit('wrong')).status, 401)
+  const limited = await submit(stagingPassword)
+  assert.equal(limited.status, 429)
+  assert.equal(limited.headers.get('set-cookie'), null)
+  assert.equal(limited.headers.get('retry-after'), '60')
+})
+
 test('fixed server price, protected status, idempotent creation and interrupted-response recovery', async (t) => {
-  const { request, create } = await fixture(t)
+  const { base, request, create } = await fixture(t)
+  assert.equal((await fetch(base + '/staging-sign-in')).status, 404)
   const session = await create()
   const duplicate = await request('/orders', { ...session, method: 'POST', body: buyer })
   assert.equal(duplicate.status, 200)

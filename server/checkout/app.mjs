@@ -34,6 +34,40 @@ const send = (response, status, body) => {
   response.end(JSON.stringify(body))
 }
 
+function sendStagingSignIn(response, status, message = '') {
+  response.writeHead(status, { 'content-type': 'text/html; charset=utf-8' })
+  response.end(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ACC TEST staging sign-in</title>
+</head>
+<body>
+  <main>
+    <h1>ACC TEST staging sign-in</h1>
+    ${message ? `<p role="alert">${message}</p>` : ''}
+    <form method="post" action="/staging-sign-in">
+      <label for="staging-password">Staging password</label>
+      <input id="staging-password" name="password" type="password" autocomplete="current-password" required>
+      <button type="submit">Sign in</button>
+    </form>
+  </main>
+</body>
+</html>`)
+}
+
+function withinRateLimit(request, windows, limit) {
+  const ip = request.socket.remoteAddress
+  const now = Date.now()
+  for (const [key, window] of windows) if (window.until <= now) windows.delete(key)
+  const window = windows.get(ip) ?? { until: now + 60000, count: 0 }
+  if (window.count >= limit) return false
+  window.count++
+  windows.set(ip, window)
+  return true
+}
+
 async function bodyOf(request) {
   const chunks = []
   let size = 0
@@ -77,8 +111,47 @@ export function createCheckoutServer({
   const initialization = new Map()
   const verification = new Map()
   const rateWindows = new Map()
+  const signInWindows = new Map()
   let busy = false
   let closed = false
+
+  function setStagingSession(response) {
+    response.setHeader(
+      'Set-Cookie',
+      stagingCookie + '=' + stagingSession + '; Path=/; Secure; HttpOnly; SameSite=Lax',
+    )
+  }
+
+  async function stagingSignIn(request, response) {
+    if (!stagingSession) throw fail(404, 'Not found')
+    response.setHeader('Cache-Control', 'private, no-store')
+    response.setHeader('Referrer-Policy', 'same-origin')
+    response.setHeader('X-Content-Type-Options', 'nosniff')
+    response.setHeader(
+      'Content-Security-Policy',
+      "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    )
+    if (request.method === 'GET') return sendStagingSignIn(response, 200)
+    if (request.method !== 'POST') {
+      response.setHeader('Allow', 'GET, POST')
+      throw fail(405, 'Method not allowed')
+    }
+    if (request.headers.origin !== appOrigin) throw fail(403, 'Invalid request origin')
+    if (!withinRateLimit(request, signInWindows, 10)) {
+      response.setHeader('Retry-After', '60')
+      return sendStagingSignIn(response, 429, 'Too many attempts. Wait a minute before retrying.')
+    }
+    if (request.headers['content-type']?.split(';', 1)[0].trim() !== 'application/x-www-form-urlencoded')
+      throw fail(415, 'Use the staging sign-in form')
+    const form = new URLSearchParams((await bodyOf(request)).toString('utf8'))
+    const password = form.get('password') ?? ''
+    const supplied = hash('checkout-staging-session:' + password)
+    if (!timingSafeEqual(Buffer.from(supplied), Buffer.from(stagingSession)))
+      return sendStagingSignIn(response, 401, 'The staging password was incorrect.')
+    setStagingSession(response)
+    response.writeHead(303, { location: '/checkout' })
+    response.end()
+  }
 
   async function verify(reference, actor) {
     if (verification.has(reference)) return verification.get(reference)
@@ -123,8 +196,9 @@ export function createCheckoutServer({
       const url = new URL(request.url ?? '/', appOrigin)
       const isWebhook = request.method === 'POST' && url.pathname === '/api/checkout/webhook'
       const isHealthCheck = request.method === 'GET' && url.pathname === '/api/checkout/health'
+      if (stagingSession) response.setHeader('X-Robots-Tag', 'noindex')
+      if (url.pathname === '/staging-sign-in') return await stagingSignIn(request, response)
       if (stagingSession) {
-        response.setHeader('X-Robots-Tag', 'noindex')
         if (!isWebhook && !isHealthCheck) {
           const cookie = request.headers.cookie?.match(
             /(?:^|;\s*)__Host-acc-staging=([a-f0-9]{64})(?:;|$)/,
@@ -132,15 +206,17 @@ export function createCheckoutServer({
           const hasSession =
             cookie && timingSafeEqual(Buffer.from(cookie), Buffer.from(stagingSession))
           if (!hasSession) {
-            const supplied = hash(request.headers.authorization ?? '')
+            const authorization = request.headers.authorization ?? ''
+            if (authorization.startsWith('Basic ') && !withinRateLimit(request, signInWindows, 10)) {
+              response.setHeader('Retry-After', '60')
+              throw fail(429, 'Too many sign-in attempts; wait a minute before retrying')
+            }
+            const supplied = hash(authorization)
             if (!timingSafeEqual(Buffer.from(supplied), Buffer.from(stagingAuthorization))) {
               response.setHeader('WWW-Authenticate', 'Basic realm="ACC TEST staging", charset="UTF-8"')
               throw fail(401, 'Tester sign-in required')
             }
-            response.setHeader(
-              'Set-Cookie',
-              stagingCookie + '=' + stagingSession + '; Path=/; Secure; HttpOnly; SameSite=Lax',
-            )
+            setStagingSession(response)
           }
         }
       }
@@ -166,15 +242,8 @@ export function createCheckoutServer({
         if (!enabled) throw fail(503, 'TEST checkout is not enabled')
         if (!isWebhook && request.headers.origin && request.headers.origin !== appOrigin)
           throw fail(403, 'Invalid request origin')
-        if (!isWebhook && request.method === 'POST') {
-          const ip = request.socket.remoteAddress
-          const now = Date.now()
-          for (const [key, window] of rateWindows) if (window.until < now) rateWindows.delete(key)
-          const window = rateWindows.get(ip) ?? { until: now + 60000, count: 0 }
-          if (++window.count > 60)
-            throw fail(429, 'Too many requests; wait a minute before retrying')
-          rateWindows.set(ip, window)
-        }
+        if (!isWebhook && request.method === 'POST' && !withinRateLimit(request, rateWindows, 60))
+          throw fail(429, 'Too many requests; wait a minute before retrying')
         if (request.method === 'POST' && url.pathname === '/api/checkout/orders') {
           if (!acceptingOrders) throw fail(503, 'New TEST checkout attempts are paused')
           const token = bearer(request)
