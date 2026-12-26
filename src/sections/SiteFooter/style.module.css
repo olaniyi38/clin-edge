@@ -1,0 +1,126 @@
+.shell {
+  width: 100%;
+}
+.main {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.7fr) minmax(0, 2fr);
+  gap: 48px;
+  padding-block: 56px 44px;
+}
+.brand p {
+  max-width: 270px;
+  margin: 24px 0 0;
+  color: #c4d0d5;
+  font-family: var(--edge-display);
+  font-size: 18px;
+}
+.navigation {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  gap: 24px;
+}
+.desktopGroups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.group h2 {
+  margin: 0 0 4px;
+  color: #e2c37d;
+  font-family: var(--edge-sans);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.navigation a,
+.legal a {
+  color: #d3dfe2;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.navigation a:hover,
+.legal a:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+.email {
+  overflow-wrap: anywhere;
+}
+.mobileGroups {
+  display: none;
+}
+.bottom {
+  padding-block: 24px;
+  border-top: 1px solid #ffffff29;
+}
+.legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+.status {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-top: 20px;
+  color: #bdcbd0;
+  font-size: 13px;
+}
+@media (max-width: 1024px) {
+  .main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+}
+@media (max-width: 650px) {
+  .main {
+    padding-top: 40px;
+  }
+  .navigation {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+  .desktopGroups {
+    display: none;
+  }
+  .mobileGroups {
+    display: block;
+  }
+  .accordion {
+    border-block-start: 1px solid #ffffff29;
+  }
+  .accordion:last-child {
+    border-block-end: 1px solid #ffffff29;
+  }
+  .accordion summary {
+    min-height: 48px;
+    padding-block: 12px;
+    color: #e2c37d;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .accordion .group {
+    padding: 0 0 20px 16px;
+  }
+  .navigation a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .legal a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .status {
+    flex-direction: column;
+  }
+}

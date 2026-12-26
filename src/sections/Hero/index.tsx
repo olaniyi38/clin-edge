@@ -1,6 +1,5 @@
 import char1 from '../../assets/char1.jpg'
 import chart3 from '../../assets/chart3.jpg'
-import team from '../../assets/team.jpg'
 import { Button } from '../../components/Button'
 import { Nav } from './Nav'
 import styles from './style.module.css'
@@ -39,9 +38,6 @@ export function Hero() {
             <div className={styles.GridColumn}>
               <div className={`${styles.ImageCard} ${styles.CardTopLeft}`}>
                 <img src={char1} alt="Pharmaceutical business analytics chart" />
-              </div>
-              <div className={`${styles.ImageCard} ${styles.CardMidLeft}`}>
-                <img src={team} alt="Pharmaceutical consulting team" />
               </div>
             </div>
             <div className={styles.GridColumn}>

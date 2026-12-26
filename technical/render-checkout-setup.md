@@ -1,0 +1,48 @@
+# Render setup for ACC TEST checkout
+
+The user confirmed ₦7,500 NGN and chose a Render Node Web Service with Supabase Postgres for controlled TEST staging. Use a fresh Supabase project and leave existing local TEST orders in the local database. Live keys are rejected and book delivery is unavailable. Restrict the purchase flow to testers and use example buyer details.
+
+## Resources and service settings
+
+1. Use the dedicated `edge-academy-checkout-test` Supabase project in Frankfurt with Data API disabled. Create one Node Web Service in Render's Frankfurt region and connect it to the reviewed staging branch. The database runs on Supabase. Review the selected service plan before provisioning.
+2. Use Node 22.20.0. Build command: `corepack pnpm install --frozen-lockfile && corepack pnpm run build`. Start command: `corepack pnpm run checkout:start`. Health check: `/api/checkout/health`. Disable automatic deployment for this controlled staging setup.
+3. This one service serves `dist/`, deep links and `/api/checkout/*` from the same origin. It listens on Render's `PORT` at `0.0.0.0`. Do not deploy the synthetic `server/index.mjs` harness, Vite development server or a separate static site for this setup.
+4. Start with `CHECKOUT_ENABLED=false`, check the site and health route, then configure the following privately in Render and enable only TEST checkout.
+
+| Variable | Value |
+| --- | --- |
+| `NODE_VERSION` | `22.20.0` |
+| `CHECKOUT_ENABLED` | `true` for the authorised TEST staging session; otherwise `false` |
+| `PUBLIC_APP_URL` | The exact HTTPS service origin, without a trailing slash |
+| `CHECKOUT_STAGING_PASSWORD` | A separate generated password of at least 32 characters, supplied before the first deployment. Testers sign in as `checkout`. |
+| `DATABASE_URL` | Supabase Connect → Session pooler URI on port `5432`, with the database password substituted and `sslmode=verify-full` appended. Encode reserved characters in the password for use in a URI. |
+| `PAYSTACK_TEST_SECRET_KEY` | The authorised TEST secret, entered securely; never use a `VITE_` variable |
+| `PAYSTACK_WEBHOOK_SECRET` | Active `whsec_` signing secret, if timestamped webhook signing is enabled; otherwise leave unset |
+
+The key stored on this workstation is ignored and private. It is not copied to Render automatically. Do not put credentials in this document, build commands or Git. No Paystack public key is needed for this hosted redirect flow.
+
+Render startup requires the tester password. The health check is accessible without sign-in and the public webhook requires a valid Paystack signature. The browser keeps the tester session through the hosted payment return. If using a free Render service, warm it by opening the site immediately before starting the payment.
+
+## Database verification
+
+The Node service applies `server/checkout/schema.sql` and records migration version 1 under a transaction and advisory lock. If applying the schema in the Supabase SQL Editor ahead of deployment, use the same schema file and create the migration record in the same transaction. Verify the orders, audit and jobs tables are present and empty before the first hosted payment. Keep the local checkout environment pointed at its local database.
+
+After enabling checkout, require HTTP 200 from `/api/checkout/health`. The enabled health handler queries Postgres, so a response with `ok: true` and `enabled: true` verifies the Render service can reach Supabase. Keep both the test account credentials and Supabase connection URI in Render's server environment.
+
+## Paystack and acceptance
+
+Set the **TEST webhook** to `https://YOUR-SERVICE/api/checkout/webhook`. The server sends `https://YOUR-SERVICE/checkout` as the callback URL when initializing a payment. Configure the active webhook signing mode consistently: with a signing secret, timestamped signatures are required and legacy signatures are refused; without one, the legacy raw-body HMAC uses the TEST secret. A new-format header never falls back to legacy validation.
+
+Verify the config advertises TEST mode and 750000 kobo/NGN. Complete an actual hosted TEST payment, then check its server-verified status. Test pending, failure, provider outage, repeated callbacks/webhooks and restart recovery. Reconcile PostgreSQL orders, verification audit and jobs with Paystack TEST records. Record redacted evidence against D-01–D-12; a successful initialization alone is not payment or delivery acceptance.
+
+Database migrations run under a transaction/advisory lock on startup. Existing order, audit and queue tables are retained on redeploy. Before later schema changes, rehearse backup/restore and compatible rollback. Checkout disablement preserves records but also pauses its verification worker; re-enable after recovery to resume persisted jobs.
+
+## Remaining engineering before real purchases
+
+- Kotobee protected delivery, entitlement identity/recovery, revocation/refunds and source acceptance are still outstanding.
+- Add operational visibility, reconciliation and an authorised way to inspect/retry failed jobs. Current jobs retry up to eight times with backoff; later buyer verification or an authenticated webhook can requeue an exhausted job.
+- Harden rate limiting for Render's proxy and multiple instances. Current in-memory socket-IP limit is conservative and can group testers behind the same proxy. Do not blindly trust forwarded headers.
+- Recovery currently relies on the same browser tab's session storage. There is no email-based order recovery or cross-device identity. A provider-accepted initialization whose response is lost may need operator reconciliation of the existing reference; do not create another charge automatically.
+- Confirm final privacy/retention, terms, campaign/tax decisions, monitoring, backups and launch approval. This service stores example buyer names/emails in the database; no real buyer data is authorised for this staging milestone.
+
+Reference: [Render Node services](https://render.com/docs/deploy-node-express-app), [Render regions](https://render.com/docs/regions), [Supabase Postgres connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [Paystack webhooks](https://paystack.com/docs/payments/webhooks/).

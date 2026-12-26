@@ -1,0 +1,11 @@
+.content {
+  min-width: 0;
+}
+
+.emailContact {
+  margin-bottom: 40px;
+}
+.emailContact a {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

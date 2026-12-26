@@ -1,0 +1,133 @@
+.content {
+  min-width: 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: 64px;
+  align-items: start;
+}
+.summary {
+  grid-column: 2;
+  grid-row: 1;
+  padding: 32px;
+  background: var(--edge-cream);
+  border-top: 3px solid var(--edge-green);
+}
+.content .summary h2 {
+  margin-top: 0;
+  font-size: 32px;
+}
+.summary ul {
+  padding-left: 20px;
+  margin: 24px 0;
+}
+.summary li {
+  padding-block: 6px;
+}
+.summary .price {
+  font-family: var(--edge-display);
+  font-size: 30px;
+  color: var(--edge-navy);
+}
+.summary button {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.facts {
+  margin: 24px 0;
+}
+.facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px 24px;
+  padding-block: 14px;
+  border-bottom: 1px solid var(--edge-line);
+}
+.facts dt {
+  color: var(--edge-muted);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 650;
+}
+.details {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+.content .details > h2 {
+  margin-top: 0;
+}
+.form {
+  display: grid;
+  gap: 24px;
+  margin: 32px 0;
+}
+.form button {
+  justify-self: start;
+}
+.field {
+  display: grid;
+  gap: 8px;
+}
+.field label {
+  font-weight: 650;
+}
+.content .fieldError {
+  margin: 0;
+  color: #862c20;
+}
+.errors {
+  padding: 16px;
+  border-left: 3px solid #b64734;
+  background: #fff1ec;
+  color: #862c20;
+}
+.errors a {
+  color: inherit;
+  text-decoration: underline;
+}
+.errors:focus {
+  outline: 3px solid var(--edge-gold);
+  outline-offset: 4px;
+}
+.review {
+  border-left: 3px solid var(--edge-green);
+  padding: 20px;
+  background: #edf7f1;
+  overflow-wrap: anywhere;
+}
+.review h3 {
+  margin-top: 0;
+}
+.access {
+  border-top: 1px solid var(--edge-line);
+  margin-block: 40px 32px;
+}
+.access a {
+  color: var(--edge-green);
+  text-decoration: underline;
+}
+@media (max-width: 850px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+  .summary,
+  .details {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+@media (max-width: 430px) {
+  .summary {
+    padding: 24px 20px;
+  }
+  .form button {
+    width: 100%;
+  }
+}

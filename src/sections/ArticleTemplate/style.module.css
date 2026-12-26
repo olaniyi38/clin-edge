@@ -1,0 +1,31 @@
+.article {
+  min-height: 360px;
+}
+
+.metadata {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 32px 0;
+}
+
+.metadata div {
+  padding: 16px 0;
+  border-top: 1px solid #d9dedb;
+}
+
+.metadata dt {
+  color: #596b75;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.metadata dd {
+  margin: 6px 0 0;
+}
+
+@media (max-width: 650px) {
+  .metadata {
+    grid-template-columns: 1fr;
+  }
+}

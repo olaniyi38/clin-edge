@@ -1,0 +1,29 @@
+.content {
+  min-width: 0;
+}
+
+.content > section {
+  margin-top: 56px;
+}
+
+.engagement {
+  padding-left: 24px;
+  margin: 28px 0 40px;
+}
+
+.engagement li {
+  padding: 16px 0 16px 12px;
+  border-bottom: 1px solid var(--edge-line);
+}
+
+.engagement li::marker {
+  color: var(--edge-green);
+  font-weight: 700;
+}
+.engagement h3 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+.engagement p {
+  margin-bottom: 0;
+}

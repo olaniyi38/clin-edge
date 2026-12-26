@@ -1,0 +1,43 @@
+.panel {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid var(--edge-line);
+  min-width: 0;
+}
+.panel h3 {
+  margin-top: 0;
+}
+.actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.reference {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.error {
+  padding: 16px;
+  background: #fff1ec;
+  color: #862c20 !important;
+  border-left: 3px solid #b64734;
+}
+.reset {
+  padding: 12px 0;
+  margin-top: 16px;
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  color: var(--edge-green);
+  cursor: pointer;
+}
+.order {
+  padding: 16px;
+  border-left: 3px solid var(--edge-green);
+  background: var(--edge-cream);
+}
+@media (max-width: 650px) {
+  .actions {
+    flex-direction: column;
+  }
+}

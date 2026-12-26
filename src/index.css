@@ -81,15 +81,15 @@
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
-    --brand-main: #065f57;
-    --brand-main-soft: #08746a;
-    --brand-main-elevated: #043f39;
-    --brand-highlight: #d3ff68;
-    --brand-highlight-soft: #ecffc6;
-    --brand-surface: #f5f5f1;
-    --brand-page-surface: #f7f8f6;
+    --brand-main: #006b4f;
+    --brand-main-soft: #16775f;
+    --brand-main-elevated: #092846;
+    --brand-highlight: #c99a35;
+    --brand-highlight-soft: #f7f2e8;
+    --brand-surface: #f7f2e8;
+    --brand-page-surface: #fffefa;
     --brand-text-on-dark: #ffffff;
-    --brand-muted-on-dark: rgb(231 245 240 / 0.78);
+    --brand-muted-on-dark: rgb(231 245 240 / 0.82);
 }
 
 .dark {
@@ -130,15 +130,18 @@
   * {
     @apply border-border outline-ring/50;
     }
-  body {
-    @apply bg-background text-foreground;
+    body {
+        @apply bg-background text-foreground;
+        color: #172e40;
+        background: #fffefa;
+        font-family: 'Inter Variable', Inter, Arial, sans-serif;
     }
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
     }
   html {
-    @apply font-sans;
-    scroll-behavior: smooth;
+        @apply font-sans;
+        scroll-behavior: smooth;
     }
   body {
     margin: 0;

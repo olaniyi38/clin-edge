@@ -1,0 +1,58 @@
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, .8fr);
+  gap: 42px;
+  align-items: center;
+  margin: 48px auto;
+  padding: 28px 0;
+  border-top: 1px solid #d9dedb;
+  border-bottom: 1px solid #d9dedb;
+}
+
+.section h2 {
+  max-width: 500px;
+  margin: 0 0 12px;
+  font-family: var(--edge-display);
+  font-size: clamp(25px, 3vw, 36px);
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.section > div > p:last-child {
+  max-width: 560px;
+  color: var(--edge-muted);
+}
+
+.section form {
+  display: grid;
+  gap: 12px;
+}
+
+.section form label {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.error,
+.success {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+
+.error {
+  color: #862c20;
+  background: #fff1ec;
+}
+
+.success {
+  color: #155a42;
+  background: #edf7f1;
+}
+
+@media (max-width: 720px) {
+  .section {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
